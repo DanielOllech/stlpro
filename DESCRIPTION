@@ -1,0 +1,21 @@
+Package: stlpro
+Type: Package  
+Title: stlpro: STL with extended capabilities  
+Version: 0.0.2  
+Authors@R:   
+    c(  
+        person("Daniel", "Ollech", email = "daniel.ollech@bundesbank.de", role = c("aut", "cre")),  
+        person("Pavithra", "Purushothaman", role = "ctb")  
+    )
+Description: A variant of STL (see Cleveland, Cleveland, McRae, and Terpenning, 1990, STL: 
+    A Seasonal-Trend Decomposition Procedure Based on Loess. Journal of Official Statistics,
+    6, 3–73.), programmed in R and C++, that can handle missing values, includes a cross-validation
+    based selection of the seasonal filters (s_window) and allows multiplicative decompositions.
+License: GPL-3  
+Encoding: UTF-8
+LazyData: true  
+RoxygenNote: 7.3.3  
+Imports:  
+    Rcpp  
+LinkingTo:  
+    Rcpp
