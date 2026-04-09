@@ -4,7 +4,7 @@
 \alias{print.cv_results}
 \title{Print method for cross-validation results}
 \usage{
-\method{print}{cv_results}(x)
+\method{print}{cv_results}(x, ...)
 }
 \arguments{
 \item{x}{Object of class \code{"cv_results"} as returned by

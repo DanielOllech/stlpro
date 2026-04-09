@@ -240,8 +240,6 @@ stl_full_smoother <- function(y, len, ideg, njump, userw, rw) {
 #' @param nright Integer. Right bound of the window (1-based).
 #' @param userw Logical. If \code{TRUE}, robustness weights \code{rw} are used.
 #' @param rw Numeric vector of robustness weights, same length as \code{y}.
-#' @param omit Optional integer vector of indices to exclude from the fit
-#'   (e.g., for cross-validation).
 #'
 #' @details
 #' The function constructs a local neighborhood around \code{xs}, computes
@@ -602,7 +600,7 @@ run_cross_validation <- function(work1, np, s_window_candidates, s_degree, s_jum
 #' @author Daniel Ollech
 #' @export
 
-print.cv_results <- function(x) {
+print.cv_results <- function(x, ...) {
 out <- paste0("Choice: ",
               x$cv_choice,
               "\n",

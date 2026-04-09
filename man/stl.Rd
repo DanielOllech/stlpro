@@ -7,6 +7,7 @@
 stl(
   y,
   np = NULL,
+  multiplicative = FALSE,
   s_window = NULL,
   t_window = NULL,
   l_window = NULL,
@@ -18,7 +19,7 @@ stl(
   l_jump = NULL,
   inner = NULL,
   outer = 0,
-  s_window_candidates = c(5, 7, 9, 13, 19, 37),
+  s_window_candidates = c(7, 9, 13, 19, 37),
   error_metric = "RMSE"
 )
 }
@@ -26,6 +27,8 @@ stl(
 \item{y}{Numeric vector or time series.}
 
 \item{np}{Seasonal period. If NULL and y is ts, uses frequency(y).}
+
+\item{multiplicative}{Logical. If TRUE a multiplicative decomposition is calculated, additive otherwise.}
 
 \item{s_window}{Seasonal window (odd integer >= 3).}
 

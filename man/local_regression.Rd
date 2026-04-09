@@ -4,7 +4,7 @@
 \alias{local_regression}
 \title{Local regression at a single point}
 \usage{
-local_regression(y, len, ideg, xs, nleft, nright, userw, rw, omit = NULL)
+local_regression(y, len, ideg, xs, nleft, nright, userw, rw)
 }
 \arguments{
 \item{y}{Numeric vector. Input time series.}
@@ -22,9 +22,6 @@ local_regression(y, len, ideg, xs, nleft, nright, userw, rw, omit = NULL)
 \item{userw}{Logical. If \code{TRUE}, robustness weights \code{rw} are used.}
 
 \item{rw}{Numeric vector of robustness weights, same length as \code{y}.}
-
-\item{omit}{Optional integer vector of indices to exclude from the fit
-(e.g., for cross-validation).}
 }
 \value{
 A list with components:

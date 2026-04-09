@@ -9,6 +9,7 @@
 #'
 #' @param y Numeric vector or time series.
 #' @param np Seasonal period. If NULL and y is ts, uses frequency(y).
+#' @param multiplicative Logical. If TRUE a multiplicative decomposition is calculated, additive otherwise.
 #' @param s_window Seasonal window (odd integer >= 3).
 #' @param t_window Trend window (odd integer >= 3). If NULL, uses default.
 #' @param l_window Low-pass window (odd integer >= 3). If NULL, uses default.

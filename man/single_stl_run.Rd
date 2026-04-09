@@ -20,7 +20,9 @@ single_stl_run(
   t_degree,
   t_jump,
   s_window_candidates,
-  error_metric
+  error_metric,
+  first_round,
+  multiplicative
 )
 }
 \arguments{
@@ -58,6 +60,10 @@ to be evaluated when \code{s_window} is \code{NULL} or \code{"cv"}.}
 
 \item{error_metric}{Character string specifying the error metric used in
 cross-validation. One of \code{"rmse"}, \code{"mse"}, or \code{"mae"} (case-insensitive).}
+
+\item{first_round}{Logical. If \code{TRUE} \code{s_window}=13 will be used}
+
+\item{multiplicative}{Logical. If \code{TRUE} a multiplicative adjustment will be employ, otherwise additive.}
 }
 \value{
 A list with components:
