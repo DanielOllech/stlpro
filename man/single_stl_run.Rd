@@ -9,7 +9,7 @@ single_stl_run(
   trend,
   userw,
   rw,
-  np,
+  period,
   s_window,
   s_degree,
   s_jump,
@@ -34,7 +34,8 @@ single_stl_run(
 
 \item{rw}{Numeric vector of robustness weights, same length as \code{y}.}
 
-\item{np}{Integer. Seasonal period (e.g., 12 for monthly data, 4 for quarterly).}
+\item{period}{Numeric. Seasonal period (e.g., 12 for monthly data, 4 for quarterly).
+May be non-integer, e.g. \code{365.25 / 7} for weekly data.}
 
 \item{s_window}{Either an integer seasonal window length, \code{"cv"} to select
 the window by cross-validation, or \code{NULL}/missing to trigger cross-validation.}
@@ -63,7 +64,7 @@ cross-validation. One of \code{"rmse"}, \code{"mse"}, or \code{"mae"} (case-inse
 
 \item{first_round}{Logical. If \code{TRUE} \code{s_window}=13 will be used}
 
-\item{multiplicative}{Logical. If \code{TRUE} a multiplicative adjustment will be employ, otherwise additive.}
+\item{multiplicative}{Logical. If \code{TRUE} a multiplicative adjustment will be employed, otherwise additive.}
 }
 \value{
 A list with components:
@@ -71,7 +72,7 @@ A list with components:
 \item{trend}{Numeric vector of trend estimates.}
 \item{use_swindow}{Integer. Seasonal window length actually used.}
 \item{cv_results}{Object of class \code{"cv_results"} with cross-validation results,
-  or \code{NULL} if cross-validation was not used.}
+or \code{NULL} if cross-validation was not used.}
 }
 \description{
 Performs one STL-like decomposition step given a current trend estimate,
@@ -80,13 +81,13 @@ optionally choosing the seasonal window via cross-validation.
 \details{
 The function:
 \enumerate{
-  \item Computes a trend-adjusted series \eqn{Y - T}.
-  \item Obtains a preliminary seasonal component via \code{\link{stl_subseries_smoother}}.
-  \item Applies a low-pass filter and smoothing to obtain a smooth seasonal mean.
-  \item Derives the seasonal component as the difference between the preliminary
-        seasonal and the low-pass component.
-  \item Computes the seasonally adjusted series \eqn{Y - S}.
-  \item Re-estimates the trend via \code{\link{stl_full_smoother}}.
+\item Computes a trend-adjusted series \eqn{Y - T}.
+\item Obtains a preliminary seasonal component via \code{\link{stl_subseries_smoother}}.
+\item Applies a low-pass filter and smoothing to obtain a smooth seasonal mean.
+\item Derives the seasonal component as the difference between the preliminary
+seasonal and the low-pass component.
+\item Computes the seasonally adjusted series \eqn{Y - S}.
+\item Re-estimates the trend via \code{\link{stl_full_smoother}}.
 }
 
 If \code{s_window} is \code{NULL} or \code{"cv"}, the seasonal window is chosen
@@ -94,8 +95,9 @@ by \code{\link{run_cross_validation}} using \code{s_window_candidates}.
 }
 \seealso{
 \code{\link{stl_subseries_smoother}}, \code{\link{stl_full_smoother}},
-  \code{\link{run_cross_validation}}
+\code{\link{run_cross_validation}}
 }
 \author{
 Daniel Ollech
 }
+\keyword{internal}

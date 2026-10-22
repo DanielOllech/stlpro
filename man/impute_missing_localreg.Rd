@@ -37,3 +37,4 @@ specified window, and the missing value is replaced by the fitted value.
 \author{
 Daniel Ollech
 }
+\keyword{internal}

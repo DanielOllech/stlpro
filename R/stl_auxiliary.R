@@ -7,7 +7,8 @@
 #' @param trend Numeric vector of the same length as \code{y}. Current trend estimate.
 #' @param userw Logical. If \code{TRUE}, robustness weights \code{rw} are used in the local regressions.
 #' @param rw Numeric vector of robustness weights, same length as \code{y}.
-#' @param np Integer. Seasonal period (e.g., 12 for monthly data, 4 for quarterly).
+#' @param period Numeric. Seasonal period (e.g., 12 for monthly data, 4 for quarterly).
+#'   May be non-integer, e.g. \code{365.25 / 7} for weekly data.
 #' @param s_window Either an integer seasonal window length, \code{"cv"} to select
 #'   the window by cross-validation, or \code{NULL}/missing to trigger cross-validation.
 #' @param s_degree Integer (0 or 1). Degree of local polynomial for seasonal smoothing.
@@ -23,7 +24,7 @@
 #' @param error_metric Character string specifying the error metric used in
 #'   cross-validation. One of \code{"rmse"}, \code{"mse"}, or \code{"mae"} (case-insensitive).
 #' @param first_round Logical. If \code{TRUE} \code{s_window}=13 will be used
-#' @param multiplicative Logical. If \code{TRUE} a multiplicative adjustment will be employ, otherwise additive.
+#' @param multiplicative Logical. If \code{TRUE} a multiplicative adjustment will be employed, otherwise additive.
 #'
 #' @details
 #' The function:
@@ -51,65 +52,90 @@
 #'   \code{\link{run_cross_validation}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
-single_stl_run <- function(y, trend, userw, rw, np,
-                          s_window, s_degree, s_jump,
-                          l_window, l_degree, l_jump,
-                          t_window, t_degree, t_jump,
-                          s_window_candidates, error_metric,
-                          first_round,
-                          multiplicative) {
+single_stl_run <- function(y, trend, userw, rw, period,
+                           s_window, s_degree, s_jump,
+                           l_window, l_degree, l_jump,
+                           t_window, t_degree, t_jump,
+                           s_window_candidates, error_metric,
+                           first_round,
+                           multiplicative) {
   n <- length(y)
-
+  period <- stl_period(period)
+  n_ext <- ceiling(period)  # values added at each end in step 2 (= period if integer)
+  
   # Define operators
   if (multiplicative) {
     `%-/%` <- function(a, b) a / b
   } else {
     `%-/%` <- function(a, b) a - b
   }
-
-
+  
+  
   # step 1: Trend-adjustment: (Y - T = S + I)
   work1 <- y %-/% trend
-
-  if (missing(s_window) || is.null(s_window)) {
-    if (first_round){
-      s_window = 13
-    }
-
-    # If s_window is missing or NULL, run cross-validation
-    cv_results <- run_cross_validation(work1, np, s_window_candidates, s_degree, s_jump, userw, rw, error_metric)
-    use_swindow <- cv_results$cv_choice
-
-    } else if (tolower(s_window) == "cv") {
-    # If s_window is not missing or NULL and is "cv", run cross-validation
-    cv_results <- run_cross_validation(work1, np, s_window_candidates, s_degree, s_jump, userw, rw, error_metric)
-    use_swindow <- cv_results$cv_choice
-
-  } else {
-    # If s_window is not missing, not NULL, and not "cv", use the provided s_window
-    use_swindow <- s_window
-    cv_results <- NULL
-  }
-
+  
+  is_cv <- is.character(s_window) &&  
+    length(s_window) == 1L &&  
+    identical(tolower(s_window), "cv")  
+  
+  if (is.null(s_window) || is_cv) {  
+    
+    if (isTRUE(first_round) && is.null(s_window)) {  
+      s_window <- 13L  
+    }  
+    
+    if (is.null(s_window)) {  
+      cv_results <- run_cross_validation(  
+        work1,  
+        period,  
+        s_window_candidates,  
+        s_degree,  
+        s_jump,  
+        userw,  
+        rw,  
+        error_metric  
+      )  
+      use_swindow <- cv_results$cv_choice  
+    } else {  
+      use_swindow <- s_window  
+      cv_results <- NULL  
+    }  
+    
+  } else {  
+    
+    if (!is.numeric(s_window) ||  
+        length(s_window) != 1L ||  
+        !is.finite(s_window)) {  
+      stop("`s_window` must be a single numeric value, `\"cv\"`, or NULL.",  
+           call. = FALSE)  
+    }  
+    
+    use_swindow <- s_window  
+    cv_results <- NULL  
+  }  
+  
   # step 2: Periodwise smoothing: Loess(S + I) = S_pre
-  season_full <- stl_subseries_smoother(work1, np, ns = use_swindow, s_degree, s_jump, userw, rw)
-
+  season_full <- stl_subseries_smoother(work1, period, ns = use_swindow, s_degree, s_jump, userw, rw,
+                                        n_ext = n_ext)
+  
   # step 3: Smoothing preliminary-component: f(S_pre) = L
-  lowpass <- stl_lowpassfilter(season_full, np)
+  lowpass <- stl_lowpassfilter(season_full, period)  # length n + 2 * n_ext -> n
   lowpass_sm <- stl_full_smoother(lowpass, l_window, l_degree, l_jump, userw = FALSE, rw = rep(1, length(lowpass)))
-
+  
   # step 4: Seasonal component: S = S_pre - L
-  season <- season_full[(np + 1L):(np + n)] %-/% lowpass_sm
-
+  season <- season_full[n_ext + seq_len(n)] %-/% lowpass_sm
+  
   # step 5: Seasonal adjustment: SA = Y - S
   work1 <- y %-/% season
-
+  
   # step 6: Trend estimation: Loess(SA)
   trend <- stl_full_smoother(work1, t_window, t_degree, t_jump, userw, rw)
-
+  
   if (first_round) {use_swindow = NULL}
-
+  
   list(season = season, trend = trend, use_swindow = use_swindow, cv_results = cv_results)
 }
 
@@ -129,7 +155,9 @@ single_stl_run <- function(y, trend, userw, rw, np,
 #' weight 1, and those with large residuals are down-weighted smoothly.
 #'
 #' @return Numeric vector of robustness weights in \eqn{[0, 1]}, same length as \code{y}.
-#'
+#' 
+#' @keywords internal
+#' 
 #' @author Daniel Ollech
 
 stl_robustness_weights <- function(y, fit) { # Correct
@@ -140,54 +168,85 @@ stl_robustness_weights <- function(y, fit) { # Correct
   c9 <- 0.999 * cmad
   c1 <- 0.001 * cmad
   rw <- numeric(length(y))
-
+  
   rw <- numeric(length(e))
   rw[e <= c1] <- 1
   mid <- e > c1 & e <= c9
   rw[mid] <- (1 - (e[mid] / cmad)^2)^2
-  rw
   rw
 }
 
 
 #' Seasonal subseries smoother
 #'
-#' Applies a local regression smoother to each seasonal subseries (e.g., all Januaries,
-#' all Februaries, etc.) and returns a smoothed seasonal component extended at both ends.
+#' Smooths every cycle-subseries with loess and extrapolates `n_ext` values at
+#' both ends. The `period` may be non-integer (e.g. `365.25 / 7` for weekly
+#' data): then the subseries through each time point t consists of the values
+#' at t + k * period, interpolated linearly where they fall between two
+#' observations, and the smooth is evaluated at t.
 #'
 #' @param y Numeric vector. Input time series.
-#' @param np Integer. Seasonal period (e.g., 12 for monthly data).
+#' @param period Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.
 #' @param ns Integer. Window length for the local regression within each subseries.
 #' @param isdeg Integer (0 or 1). Degree of local polynomial for the subseries smoother.
 #' @param nsjump Integer. Jump (subsampling) parameter for the subseries smoother.
 #' @param userw Logical. If \code{TRUE}, robustness weights \code{rw} are used.
 #' @param rw Numeric vector of robustness weights, same length as \code{y}.
+#' @param n_ext Integer number of extension values at each end. Defaults to  
+#'   `ceiling(period)`.
+#' @param loo Logical. If \code{TRUE}, each fitted value leaves out its own
+#'   observation (leave-one-out, for cross-validation of \code{ns}).
 #'
 #' @details
-#' For each seasonal position \code{j = 1, ..., np}, the function extracts the
-#' subseries \code{y[j], y[j + np], ...} and smooths it using
-#' \code{\link{stl_full_smoother}} and boundary corrections via
-#' \code{\link{local_regression}}. The result is written into a seasonal
-#' component vector of length \code{length(y) + 2 * np}.
+#' For integer \code{period}, the function extracts for each seasonal position
+#' \code{j = 1, ..., period} the subseries \code{y[j], y[j + period], ...}, smooths it
+#' with loess and extrapolates one value at both ends.
 #'
-#' @return Numeric vector of length \code{length(y) + 2 * np} containing the
-#'   smoothed seasonal component with extra values at both ends.
+#' For non-integer \code{period} (and for \code{loo = TRUE} or
+#' \code{n_ext != period}), every time point t gets its own subseries
+#' \code{t + k * period}; positions between two observations are interpolated
+#' linearly. For integer \code{period} both ways give the same result.
+#'
+#' @return Numeric vector of length \code{length(y) + 2 * n_ext} containing the
+#'   smoothed seasonal component with extra values at both ends; element m
+#'   belongs to time point m - n_ext.
 #'
 #' @seealso \code{\link{stl_full_smoother}}, \code{\link{local_regression}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
-# Seasonal subseries smoother
-stl_subseries_smoother <- function(y, np, ns, isdeg, nsjump, userw, rw) {
-  stl_subseries_smoother_cpp(
-    y = as.numeric(y),
-    np = as.integer(np),
-    ns = as.integer(ns),
-    isdeg = as.integer(isdeg),
-    nsjump = as.integer(nsjump),
-    userw = isTRUE(userw),
-    rw = as.numeric(rw)
+
+stl_subseries_smoother <- function(y, period, ns, isdeg, nsjump, userw, rw,
+                                   n_ext = NULL, loo = FALSE) {
+  period <- stl_period(period)
+  if (is.null(n_ext)) n_ext <- ceiling(period)
+  stl_subseries_smoother_frac_cpp(
+    y = as.numeric(y), period = as.numeric(period), ns = as.integer(ns),
+    isdeg = as.integer(isdeg), nsjump = as.integer(nsjump),
+    userw = isTRUE(userw), rw = if (isTRUE(userw)) as.numeric(rw) else numeric(0),
+    n_ext = as.integer(n_ext), loo = isTRUE(loo)
   )
+}
+
+
+#' Check and normalize the seasonal period
+#'
+#' Periods within 1e-8 of an integer are treated as that integer, so that
+#' e.g. \code{12.000000001} takes the faster integer code paths.
+#'
+#' @param period Numeric scalar, the seasonal period (> 1).
+#' @return \code{period}, rounded if it is numerically an integer.
+#' @author Daniel Ollech
+#' 
+#' @keywords internal
+
+stl_period <- function(period) {
+  if (!is.numeric(period) || length(period) != 1L || !is.finite(period) || period <= 1) {
+    stop("period must be a single number greater than 1")
+  }
+  if (abs(period - round(period)) < 1e-8) round(period) else period
 }
 
 
@@ -215,6 +274,8 @@ stl_subseries_smoother <- function(y, np, ns, isdeg, nsjump, userw, rw) {
 #' @seealso \code{\link{local_regression}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
 stl_full_smoother <- function(y, len, ideg, njump, userw, rw) {
   stl_full_smoother_cpp(
@@ -231,6 +292,8 @@ stl_full_smoother <- function(y, len, ideg, njump, userw, rw) {
 #'
 #' Performs a local regression (degree 0 or 1) at a single target index using
 #' tricube weights and optional robustness weights.
+#' 
+#' @keywords internal
 #'
 #' @param y Numeric vector. Input time series.
 #' @param len Integer. Window length for the local regression.
@@ -291,6 +354,8 @@ local_regression <- function(y, len, ideg, xs, nleft, nright, userw, rw) {
 #' @seealso \code{\link{local_regression}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
 impute_missing_localreg <- function(y, window = 7, ideg = 0, userw = FALSE, rw = NULL) {
   n <- length(y)
@@ -309,29 +374,60 @@ impute_missing_localreg <- function(y, window = 7, ideg = 0, userw = FALSE, rw =
 #' STL low-pass filter
 #'
 #' Applies a low-pass filter used in STL decomposition, consisting of two
-#' moving averages of length \code{np} followed by a moving average of length 3.
+#' moving averages of length \code{period} followed by a moving average of length 3.
 #'
 #' @param x Numeric vector. Input series.
-#' @param np Integer. Seasonal period (e.g., 12 for monthly data).
+#' @param period Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.
 #'
 #' @details
 #' The filter is:
 #' \enumerate{
-#'   \item Moving average of length \code{np}.
-#'   \item Moving average of length \code{np} of the result.
+#'   \item Moving average of length \code{period}.
+#'   \item Moving average of length \code{period} of the result.
 #'   \item Moving average of length 3 of the result.
 #' }
+#' For non-integer \code{period}, a moving average of length \code{period} averages
+#' \code{ceiling(period)} observations, the last one with the weight of the
+#' fractional part only (see \code{\link{fractional_moving_average}}). The
+#' second average is mirrored, so the combined filter stays centred.
+#' For integer \code{period} this is exactly the classic STL low-pass filter.
 #'
-#' @return Numeric vector of filtered values.
+#' @return Numeric vector of filtered values, of length
+#'   \code{length(x) - 2 * ceiling(period)}.
 #'
-#' @seealso \code{\link{simple_moving_average}}
+#' @seealso \code{\link{simple_moving_average}}, \code{\link{fractional_moving_average}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
-stl_lowpassfilter <- function(x, np) {
-  t1 <- simple_moving_average(x, np)  # Moving average of length np (observations per year)
-  w <- simple_moving_average(t1, np)  # Moving average of length np (observations per year)
+stl_lowpassfilter <- function(x, period) {
+  t1 <- fractional_moving_average(x, period)                  # Moving average of length period (observations per year)
+  w <- fractional_moving_average(t1, period, reverse = TRUE)  # Moving average of length period, mirrored
   simple_moving_average(w, 3L)  # Moving average of length 3
+}
+
+
+#' Moving average over a non-integer number of observations
+#'
+#' @param x Numeric vector.
+#' @param p Numeric (>= 1). Span of the moving average in observations.
+#' @param reverse Logical. If \code{TRUE}, the observation with the fractional
+#'   weight comes first instead of last.
+#'
+#' @details
+#' Averages \code{floor(p)} observations with weight \code{1 / p} each and one
+#' further observation with weight \code{(p - floor(p)) / p}. For integer
+#' \code{p} this equals \code{\link{simple_moving_average}}.
+#'
+#' @return Numeric vector of length \code{length(x) - ceiling(p) + 1}.
+#'
+#' @author Daniel Ollech
+#' 
+#' @keywords internal
+
+fractional_moving_average <- function(x, p, reverse = FALSE) {
+  fractional_moving_average_cpp(as.numeric(x), as.numeric(p), isTRUE(reverse))
 }
 
 
@@ -350,6 +446,8 @@ stl_lowpassfilter <- function(x, np) {
 #' @return Numeric vector of moving average values.
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
 simple_moving_average <- function(x, len) {
   simple_moving_average_cpp(as.numeric(x), as.integer(len))
@@ -362,180 +460,32 @@ simple_moving_average <- function(x, len) {
 #' returning a seasonal component of the same length as the input series.
 #'
 #' @param y Numeric vector. Input time series.
-#' @param np Integer. Seasonal period (e.g., 12 for monthly data).
+#' @param period Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.
 #' @param ns Integer. Window length for the local regression within each subseries.
 #' @param isdeg Integer (0 or 1). Degree of local polynomial for the subseries smoother.
 #' @param nsjump Integer. Jump (subsampling) parameter for the subseries smoother.
 #' @param userw Logical. If \code{TRUE}, robustness weights \code{rw} are used.
 #' @param rw Numeric vector of robustness weights, same length as \code{y}.
 #'
+#' @details
+#' Each fitted value is obtained by leaving out its own observation
+#' (leave-one-out). With \code{nsjump > 1}, values between the fitted points
+#' are interpolated linearly, as in \code{\link{stl_full_smoother}}. If a
+#' leave-one-out fit fails (no other observation with positive weight in the
+#' window), the observation itself is returned.
+#'
 #' @return Numeric vector of length \code{length(y)} containing the smoothed
 #'   seasonal component.
 #'
-#' @seealso \code{\link{stl_subseries_smoother}}, \code{\link{stl_full_smoother_cv}}
+#' @seealso \code{\link{stl_subseries_smoother}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
-stl_subseries_smoother_cv <- function(y, np, ns, isdeg, nsjump, userw, rw) {
-  n <- length(y)
-  if (np < 1) return(rep(0, n))
-  #season <- numeric(n + 2L * np)
-  season <- rep(0, n)
-  for (j in seq_len(np)) {  # runs for each month.
-    idx <- seq(j, n, by = np)
-    k <- length(idx)
-    work1 <- if (k > 0) y[idx] else numeric(0)  # relevant period specific values
-    work3 <- if (userw && k > 0) rw[idx] else if (k > 0) rep(1, k) else numeric(0)  #weights of points
-    work2 <- numeric(k)
-
-    if (k > 0) {
-      ys_mid <- stl_full_smoother_cv(work1, ns, isdeg, nsjump, userw, work3)
-      work2 <- ys_mid
-
-    }
-
-    pos <- j + (0:(k-1)) * np
-    season[pos] <- work2
-  }
-  season
-}
-
-
-
-#' Full-series smoother for cross-validation
-#'
-#' Variant of \code{\link{stl_full_smoother}} used for cross-validation, where
-#' each fitted value is obtained by leaving out the target observation.
-#'
-#' @param y Numeric vector. Input time series.
-#' @param len Integer. Window length for the local regression.
-#' @param ideg Integer (0 or 1). Degree of local polynomial (0 = local mean, 1 = local linear).
-#' @param njump Integer. Jump (subsampling) parameter.
-#' @param userw Logical. If \code{TRUE}, robustness weights \code{rw} are used.
-#' @param rw Numeric vector of robustness weights, same length as \code{y}.
-#'
-#' @details
-#' For each evaluation point, the corresponding observation in \code{y} is set
-#' to \code{NA} before calling \code{\link{local_regression}}, implementing a
-#' leave-one-out style cross-validation smoother.
-#'
-#' @return Numeric vector of smoothed values, same length as \code{y}.
-#'
-#' @seealso \code{\link{stl_full_smoother}}, \code{\link{local_regression}}
-#'
-#' @author Daniel Ollech
-
-stl_full_smoother_cv <- function(y, len, ideg, njump, userw, rw) {
-  n <- length(y)
-  if (n < 2) return(y)
-
-  njump <- suppressWarnings(as.integer(njump))
-  if (length(njump) == 0L || is.na(njump) || !is.finite(njump) || njump < 1L) njump <- 1L
-  newnj <- min(njump, n - 1L)
-
-  ys <- rep(0, n)
-
-  #   if window size is greater than total length of the time series, then
-  #   using the whole series for every regression.
-  if (len >= n) {
-    nleft <- 1L; nright <- n
-    for (i in seq(1L, n, by = newnj)) {
-      # Omit target value
-      y_xi <- y
-      y_xi[i] <- NA
-
-      # Run local_regression without target value
-      fit <- local_regression(y_xi, len, ideg, xs = i, nleft, nright, userw, rw)
-      ys[i] <- if (fit$ok) fit$ys else y[i]
-    }
-  } else {
-
-    # Window is smaller than the series (normal case)
-    # there is no jump and smoothing needed for entire series
-    if (newnj == 1L) {
-      nsh <- (len + 1L) %/% 2L
-      nleft <- 1L; nright <- len
-      for (i in seq_len(n)) {
-        if (i > nsh && nright != n) {
-          nleft <- nleft + 1L
-          nright <- nright + 1L
-        }
-
-        # Omit target value
-        y_xi <- y
-        y_xi[i] <- NA
-
-        # Run local_regression without target value
-        fit <- local_regression(y_xi, len, ideg, xs = i, nleft, nright, userw, rw)
-        ys[i] <- if (fit$ok) fit$ys else y[i]
-      }
-    } else {
-
-      # Window is smaller than the series (normal case) but we have jump value
-      # window is centered as much as possible because of the jump
-      nsh <- (len + 1L) %/% 2L
-      for (i in seq(1L, n, by = newnj)) {
-        if (i < nsh) {
-          nleft <- 1L; nright <- len
-        } else if (i >= n - nsh + 1L) {
-          nleft <- n - len + 1L; nright <- n
-        } else {
-          nleft <- i - nsh + 1L; nright <- len + i - nsh
-        }
-
-        # Omit target value
-        y_xi <- y
-        y_xi[i] <- NA
-
-        # Run local_regression without target value
-        fit <- local_regression(y_xi, len, ideg, xs = i, nleft, nright, userw, rw)
-        ys[i] <- if (fit$ok) fit$ys else y[i]
-      }
-    }
-  }
-
-  # Linear interpolation for jump skipped points and last point
-  if (newnj != 1L) {
-    i <- 1L
-    while (i <= (n - newnj)) {
-      delta <- (ys[i + newnj] - ys[i]) / newnj
-      if (newnj > 1L) {
-        for (j in (i + 1L):(i + newnj - 1L)) {
-          ys[j] <- ys[i] + delta * (j - i)
-        }
-      }
-      i <- i + newnj
-    }
-
-    # if the last smoothed point is not n then we need to calculate the smoothed value for that
-    k <- ((n - 1L) %/% newnj) * newnj + 1L
-    if (k != n) {
-      if (len >= n) {
-        nl <- 1L; nr <- n
-      } else {
-        nl <- n - len + 1L; nr <- n
-      }
-      nl <- max(1L, nl)
-      nr <- min(n, nr)
-
-      # Omit target value
-      y_xi <- y
-      y_xi[n] <- NA
-
-      # Run local_regression without target value
-      fitn <- local_regression(y_xi, len, ideg, xs = n, nleft = nl, nright = nr, userw, rw)
-      ys[n] <- if (fitn$ok) fitn$ys else y[n]
-      if (k != n - 1L) {
-        delta <- (ys[n] - ys[k]) / (n - k)
-
-        # finding Linear interpolation for jump skipped points between last skipped point k and n
-        for (j in (k + 1L):(n - 1L)) {
-          ys[j] <- ys[k] + delta * (j - k)
-        }
-      }
-    }
-  }
-  ys
+stl_subseries_smoother_cv <- function(y, period, ns, isdeg, nsjump, userw, rw) {
+  stl_subseries_smoother(y, period, ns, isdeg, nsjump, userw, rw,
+                         n_ext = 0L, loo = TRUE)
 }
 
 
@@ -545,7 +495,7 @@ stl_full_smoother_cv <- function(y, len, ideg, njump, userw, rw) {
 #' selects the one that minimizes a chosen error metric.
 #'
 #' @param work1 Numeric vector. Trend-adjusted series (e.g., \code{y - trend}).
-#' @param np Integer. Seasonal period (e.g., 12 for monthly data).
+#' @param period Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.
 #' @param s_window_candidates Integer vector of candidate seasonal window lengths.
 #' @param s_degree Integer (0 or 1). Degree of local polynomial for the seasonal smoother.
 #' @param s_jump Integer. Jump (subsampling) parameter for the seasonal smoother.
@@ -558,7 +508,7 @@ stl_full_smoother_cv <- function(y, len, ideg, njump, userw, rw) {
 #' For each candidate window length, the function computes a seasonal component
 #' using \code{\link{stl_subseries_smoother_cv}} and evaluates the discrepancy
 #' between the seasonal component and \code{work1} using
-#' \code{\link{calculate_error_metric}}.
+#' \code{\link{calculate_error_metric}}. It will never approve s_window = 3, because this window size does not smooth the data, the weights in the local regression is (0,1,0), so no smoothing occurs. Technically s_window = 3 drops out, because for the comparison of the cross-validation errors only time points that could be removed and still be smoothed are considered.
 #'
 #' @return An object of class \code{"cv_results"}, which is a list with components:
 #' \item{cv_choice}{Integer. Selected seasonal window length.}
@@ -568,25 +518,104 @@ stl_full_smoother_cv <- function(y, len, ideg, njump, userw, rw) {
 #'   \code{\link{print.cv_results}}
 #'
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
-run_cross_validation <- function(work1, np, s_window_candidates, s_degree, s_jump, userw, rw, error_metric) {
-
-  em_candidates <- rep(NA, length(s_window_candidates))
-  names(em_candidates) <- s_window_candidates
-
-  for (j in seq.int(s_window_candidates)) {
-    season_full_cv <- stl_subseries_smoother_cv(work1, np, ns=s_window_candidates[j], s_degree, s_jump, userw, rw)
-
-    em_candidates[j] <- calculate_error_metric(x = season_full_cv, y = work1, error_metric = error_metric)
-  }
-
-  cv_choice <- s_window_candidates[which.min(em_candidates)]
-
-  out <- list(cv_choice = cv_choice, error_metrics = em_candidates)
-  class(out) <- "cv_results"
-
-  return(out)
-}
+run_cross_validation <- function(  
+    work1,  
+    period,  
+    s_window_candidates,  
+    s_degree,  
+    s_jump,  
+    userw,  
+    rw,  
+    error_metric  
+) {  
+  if (!is.numeric(s_window_candidates) ||  
+      length(s_window_candidates) == 0L ||  
+      any(!is.finite(s_window_candidates))) {  
+    stop("`s_window_candidates` must contain finite numeric values.",  
+         call. = FALSE)  
+  }  
+  
+  s_window_candidates <- as.integer(s_window_candidates)  
+  
+  fits <- vapply(  
+    s_window_candidates,  
+    function(ns) {  
+      stl_subseries_smoother_cv(  
+        work1,  
+        period,  
+        ns,  
+        s_degree,  
+        s_jump,  
+        userw,  
+        rw  
+      )  
+    },  
+    numeric(length(work1))  
+  )  
+  
+  fits <- as.matrix(fits)  
+  
+  coverage <- colMeans(is.finite(fits))  
+  eligible <- coverage >= 0.6  
+  
+  if (!any(eligible)) {  
+    stop(  
+      "No `s_window` candidate can be cross-validated for this series.",  
+      call. = FALSE  
+    )  
+  }  
+  
+  common <- is.finite(work1) &  
+    apply(  
+      fits[, eligible, drop = FALSE],  
+      1L,  
+      function(r) all(is.finite(r))  
+    )  
+  
+  if (!any(common)) {  
+    stop(  
+      "No common finite observations are available for cross-validation.",  
+      call. = FALSE  
+    )  
+  }  
+  
+  error_metrics <- rep(  
+    NA_real_,  
+    length(s_window_candidates)  
+  )  
+  names(error_metrics) <- s_window_candidates  
+  
+  error_metrics[eligible] <- vapply(  
+    which(eligible),  
+    function(i) {  
+      calculate_error_metric(  
+        x = fits[common, i],  
+        y = work1[common],  
+        error_metric = error_metric  
+      )  
+    },  
+    numeric(1)  
+  )  
+  
+  if (all(!is.finite(error_metrics))) {  
+    stop(  
+      "Cross-validation produced no finite error metrics.",  
+      call. = FALSE  
+    )  
+  }  
+  
+  out <- list(  
+    cv_choice = s_window_candidates[which.min(error_metrics)],  
+    error_metrics = error_metrics,  
+    coverage = coverage  
+  )  
+  
+  class(out) <- "cv_results"  
+  out  
+}  
 
 #' Print method for cross-validation results
 #'
@@ -601,18 +630,18 @@ run_cross_validation <- function(work1, np, s_window_candidates, s_degree, s_jum
 #' @export
 
 print.cv_results <- function(x, ...) {
-out <- paste0("Choice: ",
-              x$cv_choice,
-              "\n",
-              "Metrics",
-              "\n\t",
-              paste(names(x$error_metrics), collapse = "\t"),
-              "\n\t",
-              paste(round(x$error_metrics, 3), collapse = "\t"),
-              "\n\n"
-              )
-cat(out)
-invisible(out)
+  out <- paste0("Choice: ",
+                x$cv_choice,
+                "\n",
+                "Metrics",
+                "\n\t",
+                paste(names(x$error_metrics), collapse = "\t"),
+                "\n\t",
+                paste(round(x$error_metrics, 3), collapse = "\t"),
+                "\n\n"
+  )
+  cat(out)
+  invisible(out)
 }
 
 #' Calculate an error metric between two series
@@ -631,27 +660,323 @@ invisible(out)
 #'   \item \code{"mse"}: mean squared error.
 #'   \item \code{"rmse"}: root mean squared error.
 #' }
-#' Missing values are removed via \code{na.rm = TRUE}.
+#' Non-finite values are omitted from the calculation. If no finite paired  
+#' observations remain, \code{NA} is returned.  
 #'
 #' @return Numeric scalar, the value of the chosen error metric.
 #' @author Daniel Ollech
+#' 
+#' @keywords internal
 
-calculate_error_metric <- function(x, y, error_metric = "RMSE"){
-  if (tolower(error_metric) == "mae") {
-    em <- mean(abs(x - y), na.rm = TRUE)
+calculate_error_metric <- function(x, y, error_metric = "RMSE") {  
+  
+  if (!is.character(error_metric) ||  
+      length(error_metric) != 1L ||  
+      is.na(error_metric)) {  
+    stop("`error_metric` must be one of: 'MAE', 'MSE', or 'RMSE'.",  
+         call. = FALSE)  
+  }  
+  
+  error_metric <- tolower(error_metric)  
+  
+  if (!error_metric %in% c("mae", "mse", "rmse")) {  
+    stop("`error_metric` must be one of: 'MAE', 'MSE', or 'RMSE'.",  
+         call. = FALSE)  
+  }  
+  
+  if (length(x) != length(y)) {  
+    stop("`x` and `y` must have the same length.", call. = FALSE)  
+  }  
+  
+  ok <- is.finite(x) & is.finite(y)  
+  
+  if (!any(ok)) {  
+    return(NA)  
+  }  
+  
+  error <- x[ok] - y[ok]  
+  
+  switch(  
+    error_metric,  
+    mae = mean(abs(error)),  
+    mse = mean(error^2),  
+    rmse = sqrt(mean(error^2))  
+  )  
+}  
+
+#' Plot an STL decomposition fitted by stlpro  
+#'  
+#' Plot the reconstructed observed series and its seasonal, trend, and  
+#' remainder components.  
+#'  
+#' @param x An object returned by [stlpro::stl()].  
+#' @param plot_type Either `"multiple"` for one panel per component or  
+#'   `"single"` for one plot containing all components.  
+#' @param multiplicative Logical. Is the decomposition multiplicative?  
+#'   If `NULL`, the method looks for `x$call$multiplicative`. If this is not  
+#'   available, as in older `stlpro` objects, an additive decomposition is  
+#'   assumed.  
+#' @param xlab Label for the x-axis.  
+#' @param ylab Label for the y-axis of the observed-data panel.  
+#' @param main Optional overall plot title.  
+#' @param labels Optional character vector of length four giving labels for  
+#'   the observed, seasonal, trend, and remainder panels.  
+#' @param col Colours used for the observed, seasonally adjusted, seasonal,  
+#'   trend, and remainder series, respectively.  
+#' @param lwd Line width.  
+#' @param ... Further graphical parameters passed to [graphics::plot()].  
+#'  
+#' @return Invisibly returns `x`.  
+#'  
+#' @method plot stlpro  
+#' @export  
+
+plot.stlpro <- function(  
+    x,  
+    plot_type = c("multiple", "single"),  
+    multiplicative = NULL,  
+    xlab = "",  
+    ylab = "data",  
+    main = NULL,  
+    labels = c(  
+      "Unadjusted and adjusted series",  
+      "Seasonal component",  
+      "Trend component",  
+      "Remainder component"  
+    ),  
+    col = c("#071108", "#D31B0D", "#d35e13", "#417246", "#2274A5"),  
+    lwd = 1,  
+    ...) {  
+  
+  plot_type <- match.arg(plot_type)  
+  
+  ## Validate the object structure.  
+  if (is.null(x$seasonal) || is.null(x$trend) || is.null(x$remainder) || is.null(x$sa)) {  
+    stop(  
+      "Object must contain 'seasonal', 'trend', 'remainder', and 'sa' components.",  
+      call. = FALSE  
+    )  
+  }  
+  
+  seasonal <- x$seasonal  
+  trend <- x$trend  
+  remainder <- x$remainder  
+  sa <- x$sa
+  
+  n <- length(seasonal)  
+  
+  if (length(trend) != n || length(remainder) != n) {  
+    stop(  
+      "The seasonal, trend, and remainder components must have equal length.",  
+      call. = FALSE  
+    )  
+  }  
+  
+  ## Determine whether this was additive or multiplicative.  
+  ##  
+  ## Current stlpro objects shown in the question do not store this  
+  ## information, so additive is the safe default.  
+  if (is.null(multiplicative)) {  
+    multiplicative <- isTRUE(x$call$multiplicative)  
+  }  
+  
+  ## Reconstruct the observed series because the current stlpro object  
+  ## does not retain the original input data.  
+  observed <- if (isTRUE(multiplicative)) {  
+    seasonal * trend * remainder  
+  } else {  
+    seasonal + trend + remainder  
+  }  
+  
+  if (!stats::is.ts(observed) || !stats::is.ts(sa)) {
+    observed <- stats::ts(observed)
+    sa <- stats::ts(sa)
   }
+  
+  ## Use the time scale of a ts component, where available.  
+  ##  
+  ## Usually all components should have the same tsp attributes. We prefer  
+  ## seasonal, then trend, then remainder.  
+  component_for_time <- if (stats::is.ts(seasonal)) {  
+    seasonal  
+  } else if (stats::is.ts(trend)) {  
+    trend  
+  } else if (stats::is.ts(remainder)) {  
+    remainder  
+  } else {  
+    NULL  
+  }  
+  
+  if (!is.null(component_for_time)) {  
+    time_index <- as.numeric(stats::time(component_for_time))  
+  } else {  
+    time_index <- seq_len(n)  
+  }  
+  
+  ## Labels and colours must have one entry per component.  
+  if (length(labels) != 4L) {  
+    stop("'labels' must be a character vector of length 4.", call. = FALSE)  
+  }  
+  
+  ## Colours are ordered as:  
+  ## observed, seasonally adjusted, seasonal, trend, remainder.
+  if (length(col) != 5L) {  
+    stop(  
+      "'col' must be a character vector of length 5: observed, seasonally adjusted, seasonal, trend, and remainder.",  
+      call. = FALSE  
+    )  
+  }  
+  
+  if (is.null(main)) {  
+    period <- x$call$period  
+    
+    period_text <- if (!is.null(period)) {  
+      paste0(", period = ", format(period, trim = TRUE))  
+    } else {  
+      ""  
+    }  
+    
+    decomposition_text <- if (isTRUE(multiplicative)) {  
+      "Multiplicative STL decomp."  
+    } else {  
+      "Additive STL decomp."  
+    } 
+    
+    s_window_text <- paste(", s_window:", x$call$s_window_used)
+    
+    main <- paste0(decomposition_text, period_text, s_window_text)  
+  }  
+  
+  ## Seasonal and remainder components should be centred at zero for an  
+  ## additive model and around one for a multiplicative model.  
+  reference <- if (isTRUE(multiplicative)) 1 else 0  
+  
+  draw_panel <- function(y, panel_main, panel_col,  
+                         show_x_axis = FALSE, reference_line = FALSE) {  
+    
+    graphics::plot(  
+      time_index,  
+      y,  
+      type = "l",  
+      col = panel_col,  
+      lwd = lwd,  
+      xlab = if (show_x_axis) xlab else "",  
+      ylab = "",  
+      main = panel_main,  
+      xaxt = if (show_x_axis) "s" else "n",  
+      ...  
+    )  
+    
+    if (reference_line) {  
+      graphics::abline(  
+        h = reference,  
+        col = "grey70",  
+        lty = 2  
+      )  
+    }  
+  }  
+  
+  if (identical(plot_type, "multiple")) {  
+    old_par <- graphics::par(no.readonly = TRUE)  
+    on.exit(graphics::par(old_par), add = TRUE)  
+    
+    graphics::par(  
+      mfrow = c(4, 1),  
+      mar = c(2.5, 4, 2.5, 0),  
+      oma = c(1, 0, 2, 0)  
+    )  
 
-  if (tolower(error_metric) == "mse") {
-    em <- mean((x - y)^2, na.rm = TRUE)
-  }
-
-  if (tolower(error_metric) == "rmse") {
-    em <- sqrt(mean((x - y)^2, na.rm = TRUE))
-  }
-
-  return(em)
-}
-
-
-
-
+    stats::ts.plot(  
+      observed, sa,  
+      main = labels[1],  
+      xlab = "",
+      ylab = "",  
+      col = c(col[1], col[2])
+    )  
+    
+    graphics::legend(  
+      "topleft",  
+      legend = c("Observed", "Seasonally adjusted"),  
+      col = c(col[1], col[2]),  
+      lty = 1,   
+      bty = "n"  
+    )  
+    
+    draw_panel(  
+      seasonal,  
+      panel_main = labels[2],   
+      panel_col = col[3],  
+      show_x_axis = FALSE,  
+      reference_line = TRUE  
+    )  
+    
+    draw_panel(  
+      trend,  
+      panel_main = labels[3], 
+      panel_col = col[4],  
+      show_x_axis = FALSE  
+    )  
+    
+    draw_panel(  
+      remainder,  
+      panel_main = labels[4],    
+      panel_col = col[5],  
+      show_x_axis = TRUE,  
+      reference_line = TRUE  
+    )  
+    
+    graphics::mtext(  
+      main,  
+      side = 3,  
+      outer = TRUE,  
+      line = 0,  
+      font = 2  
+    )  
+  }  
+  
+  if (identical(plot_type, "single")) {  
+    component_col <- col[c(1, 2, 4)]  
+    
+    ## Initialise the plot with the unadjusted series.  
+    graphics::plot(  
+      x = time_index,  
+      y = as.numeric(observed),  
+      type = "l",  
+      lty = 1,  
+      lwd = lwd,  
+      col = component_col[1],  
+      xlab = xlab,  
+      ylab = ylab,  
+      main = main,  
+      ...  
+    ) 
+    
+    ## Add the seasonally adjusted series and trend explicitly.  
+    graphics::lines(  
+      x = time_index,  
+      y = as.numeric(sa),  
+      lty = 1,  
+      lwd = lwd,  
+      col = component_col[2]  
+    )  
+    
+    graphics::lines(  
+      x = time_index,  
+      y = as.numeric(trend),  
+      lty = 1,  
+      lwd = lwd,  
+      col = component_col[3]  
+    )   
+    
+    graphics::legend(  
+      "topleft",  
+      legend = c("Unadjusted", "Seasonally adjusted", "Trend"),  
+      col = component_col,  
+      lty = 1,  
+      lwd = lwd,  
+      bty = "n"  
+    )  
+  }  
+  
+  invisible(x)   
+}  

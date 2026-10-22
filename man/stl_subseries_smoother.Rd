@@ -4,12 +4,22 @@
 \alias{stl_subseries_smoother}
 \title{Seasonal subseries smoother}
 \usage{
-stl_subseries_smoother(y, np, ns, isdeg, nsjump, userw, rw)
+stl_subseries_smoother(
+  y,
+  period,
+  ns,
+  isdeg,
+  nsjump,
+  userw,
+  rw,
+  n_ext = NULL,
+  loo = FALSE
+)
 }
 \arguments{
 \item{y}{Numeric vector. Input time series.}
 
-\item{np}{Integer. Seasonal period (e.g., 12 for monthly data).}
+\item{period}{Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.}
 
 \item{ns}{Integer. Window length for the local regression within each subseries.}
 
@@ -20,21 +30,34 @@ stl_subseries_smoother(y, np, ns, isdeg, nsjump, userw, rw)
 \item{userw}{Logical. If \code{TRUE}, robustness weights \code{rw} are used.}
 
 \item{rw}{Numeric vector of robustness weights, same length as \code{y}.}
+
+\item{n_ext}{Integer number of extension values at each end. Defaults to
+\code{ceiling(period)}.}
+
+\item{loo}{Logical. If \code{TRUE}, each fitted value leaves out its own
+observation (leave-one-out, for cross-validation of \code{ns}).}
 }
 \value{
-Numeric vector of length \code{length(y) + 2 * np} containing the
-  smoothed seasonal component with extra values at both ends.
+Numeric vector of length \code{length(y) + 2 * n_ext} containing the
+smoothed seasonal component with extra values at both ends; element m
+belongs to time point m - n_ext.
 }
 \description{
-Applies a local regression smoother to each seasonal subseries (e.g., all Januaries,
-all Februaries, etc.) and returns a smoothed seasonal component extended at both ends.
+Smooths every cycle-subseries with loess and extrapolates \code{n_ext} values at
+both ends. The \code{period} may be non-integer (e.g. \code{365.25 / 7} for weekly
+data): then the subseries through each time point t consists of the values
+at t + k * period, interpolated linearly where they fall between two
+observations, and the smooth is evaluated at t.
 }
 \details{
-For each seasonal position \code{j = 1, ..., np}, the function extracts the
-subseries \code{y[j], y[j + np], ...} and smooths it using
-\code{\link{stl_full_smoother}} and boundary corrections via
-\code{\link{local_regression}}. The result is written into a seasonal
-component vector of length \code{length(y) + 2 * np}.
+For integer \code{period}, the function extracts for each seasonal position
+\code{j = 1, ..., period} the subseries \code{y[j], y[j + period], ...}, smooths it
+with loess and extrapolates one value at both ends.
+
+For non-integer \code{period} (and for \code{loo = TRUE} or
+\code{n_ext != period}), every time point t gets its own subseries
+\code{t + k * period}; positions between two observations are interpolated
+linearly. For integer \code{period} both ways give the same result.
 }
 \seealso{
 \code{\link{stl_full_smoother}}, \code{\link{local_regression}}
@@ -42,3 +65,4 @@ component vector of length \code{length(y) + 2 * np}.
 \author{
 Daniel Ollech
 }
+\keyword{internal}

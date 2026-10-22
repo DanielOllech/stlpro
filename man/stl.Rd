@@ -2,11 +2,11 @@
 % Please edit documentation in R/stl.R
 \name{stl}
 \alias{stl}
-\title{STL Decomposition (Fortran-style, all R)}
+\title{Enhanced STL Decomposition}
 \usage{
 stl(
   y,
-  np = NULL,
+  period = NULL,
   multiplicative = FALSE,
   s_window = NULL,
   t_window = NULL,
@@ -19,6 +19,7 @@ stl(
   l_jump = NULL,
   inner = NULL,
   outer = 0,
+  robust = NULL,
   s_window_candidates = c(7, 9, 13, 19, 37),
   error_metric = "RMSE"
 )
@@ -26,13 +27,13 @@ stl(
 \arguments{
 \item{y}{Numeric vector or time series.}
 
-\item{np}{Seasonal period. If NULL and y is ts, uses frequency(y).}
+\item{period}{Seasonal period, can be non-integer. If NULL and y is ts, uses frequency(y).}
 
 \item{multiplicative}{Logical. If TRUE a multiplicative decomposition is calculated, additive otherwise.}
 
-\item{s_window}{Seasonal window (odd integer >= 3).}
+\item{s_window}{Seasonal window (odd integer >= 3). If NULL, is set using cross-validation.}
 
-\item{t_window}{Trend window (odd integer >= 3). If NULL, uses default.}
+\item{t_window}{Trend window (odd integer >= 3). If NULL, uses the default, namely nextodd(ceiling((1.5*period) / (1-(1.5/s_window)))).}
 
 \item{l_window}{Low-pass window (odd integer >= 3). If NULL, uses default.}
 
@@ -48,19 +49,37 @@ stl(
 
 \item{l_jump}{Low-pass jump (integer >= 1). If NULL, uses default.}
 
-\item{inner}{Number of inner iterations. If NULL, uses default.}
+\item{inner}{Number of inner iterations. If \code{NULL}, uses a default determined
+by \code{outer}: one inner iteration when \code{outer > 0}, otherwise two. Ignored
+when \code{robust} is not \code{NULL}.}
 
-\item{outer}{Number of outer robustifying iterations (default 0).}
+\item{outer}{Number of outer robustifying iterations (default \code{0}). Ignored
+when \code{robust} is not \code{NULL}.}
 
-\item{s_window_candidates}{candidates for cross-validation based selection of s_window}
+\item{robust}{Logical scalar controlling the robustness iteration settings.
 
-\item{error_metric}{error metric used for cross-validation, "MAE" or "RMSE"}
+If \code{TRUE}, robust fitting is used with \code{inner = 1} and \code{outer = 15}.
+If \code{FALSE}, non-robust fitting is used with \code{inner = 2} and \code{outer = 0}.
+If \code{NULL} (the default), \code{inner} and \code{outer} are used as supplied.}
+
+\item{s_window_candidates}{Candidates for cross-validation based selection
+of \code{s_window}.}
+
+\item{error_metric}{Error metric used for cross-validation: \code{"MAE"}, \code{"MSE"} or
+\code{"RMSE"}.}
 }
 \value{
-A list with components: seasonal, trend, remainder, weights, call.
+A list with components: seasonal, trend, remainder, sa, weights, call, cv_results.
 }
 \description{
-Decompose a time series into seasonal, trend, and remainder components using a robust STL algorithm.
+Decompose a time series into seasonal, trend, and remainder components using
+STL, optionally with robust fitting. Compare to stats::stl it included cross-validation,
+multiplicative decompositions, allows non-integer seasonal periods and can handle
+missing values.
+}
+\details{
+Values of \code{period} that are within \code{1e-8} of an integer are rounded to that
+integer. Values must be finite scalars greater than 1.
 }
 \author{
 Daniel Ollech

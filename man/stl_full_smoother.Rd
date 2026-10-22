@@ -39,3 +39,4 @@ fills in skipped points by linear interpolation when \code{njump > 1}.
 \author{
 Daniel Ollech
 }
+\keyword{internal}

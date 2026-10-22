@@ -4,31 +4,38 @@
 \alias{stl_lowpassfilter}
 \title{STL low-pass filter}
 \usage{
-stl_lowpassfilter(x, np)
+stl_lowpassfilter(x, period)
 }
 \arguments{
 \item{x}{Numeric vector. Input series.}
 
-\item{np}{Integer. Seasonal period (e.g., 12 for monthly data).}
+\item{period}{Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.}
 }
 \value{
-Numeric vector of filtered values.
+Numeric vector of filtered values, of length
+\code{length(x) - 2 * ceiling(period)}.
 }
 \description{
 Applies a low-pass filter used in STL decomposition, consisting of two
-moving averages of length \code{np} followed by a moving average of length 3.
+moving averages of length \code{period} followed by a moving average of length 3.
 }
 \details{
 The filter is:
 \enumerate{
-  \item Moving average of length \code{np}.
-  \item Moving average of length \code{np} of the result.
-  \item Moving average of length 3 of the result.
+\item Moving average of length \code{period}.
+\item Moving average of length \code{period} of the result.
+\item Moving average of length 3 of the result.
 }
+For non-integer \code{period}, a moving average of length \code{period} averages
+\code{ceiling(period)} observations, the last one with the weight of the
+fractional part only (see \code{\link{fractional_moving_average}}). The
+second average is mirrored, so the combined filter stays centred.
+For integer \code{period} this is exactly the classic STL low-pass filter.
 }
 \seealso{
-\code{\link{simple_moving_average}}
+\code{\link{simple_moving_average}}, \code{\link{fractional_moving_average}}
 }
 \author{
 Daniel Ollech
 }
+\keyword{internal}

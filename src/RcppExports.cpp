@@ -10,6 +10,38 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// loess_fit_cpp
+List loess_fit_cpp(const NumericVector& x, const NumericVector& y, const NumericVector& rw, double x0, double h, int degree, double range);
+RcppExport SEXP _stlpro_loess_fit_cpp(SEXP xSEXP, SEXP ySEXP, SEXP rwSEXP, SEXP x0SEXP, SEXP hSEXP, SEXP degreeSEXP, SEXP rangeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type rw(rwSEXP);
+    Rcpp::traits::input_parameter< double >::type x0(x0SEXP);
+    Rcpp::traits::input_parameter< double >::type h(hSEXP);
+    Rcpp::traits::input_parameter< int >::type degree(degreeSEXP);
+    Rcpp::traits::input_parameter< double >::type range(rangeSEXP);
+    rcpp_result_gen = Rcpp::wrap(loess_fit_cpp(x, y, rw, x0, h, degree, range));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cycle_subseries_cpp
+DataFrame cycle_subseries_cpp(const NumericVector& y, double period, int t, bool userw, const NumericVector& rw);
+RcppExport SEXP _stlpro_cycle_subseries_cpp(SEXP ySEXP, SEXP periodSEXP, SEXP tSEXP, SEXP userwSEXP, SEXP rwSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< double >::type period(periodSEXP);
+    Rcpp::traits::input_parameter< int >::type t(tSEXP);
+    Rcpp::traits::input_parameter< bool >::type userw(userwSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type rw(rwSEXP);
+    rcpp_result_gen = Rcpp::wrap(cycle_subseries_cpp(y, period, t, userw, rw));
+    return rcpp_result_gen;
+END_RCPP
+}
 // local_regression_cpp
 List local_regression_cpp(const NumericVector& y, int len, int ideg, int xs, int nleft, int nright, bool userw, const NumericVector& rw);
 RcppExport SEXP _stlpro_local_regression_cpp(SEXP ySEXP, SEXP lenSEXP, SEXP idegSEXP, SEXP xsSEXP, SEXP nleftSEXP, SEXP nrightSEXP, SEXP userwSEXP, SEXP rwSEXP) {
@@ -56,29 +88,47 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// stl_subseries_smoother_cpp
-NumericVector stl_subseries_smoother_cpp(const NumericVector& y, int np, int ns, int isdeg, int nsjump, bool userw, const NumericVector& rw);
-RcppExport SEXP _stlpro_stl_subseries_smoother_cpp(SEXP ySEXP, SEXP npSEXP, SEXP nsSEXP, SEXP isdegSEXP, SEXP nsjumpSEXP, SEXP userwSEXP, SEXP rwSEXP) {
+// stl_subseries_smoother_frac_cpp
+NumericVector stl_subseries_smoother_frac_cpp(const NumericVector& y, double period, int ns, int isdeg, int nsjump, bool userw, const NumericVector& rw, int n_ext, bool loo);
+RcppExport SEXP _stlpro_stl_subseries_smoother_frac_cpp(SEXP ySEXP, SEXP periodSEXP, SEXP nsSEXP, SEXP isdegSEXP, SEXP nsjumpSEXP, SEXP userwSEXP, SEXP rwSEXP, SEXP n_extSEXP, SEXP looSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
-    Rcpp::traits::input_parameter< int >::type np(npSEXP);
+    Rcpp::traits::input_parameter< double >::type period(periodSEXP);
     Rcpp::traits::input_parameter< int >::type ns(nsSEXP);
     Rcpp::traits::input_parameter< int >::type isdeg(isdegSEXP);
     Rcpp::traits::input_parameter< int >::type nsjump(nsjumpSEXP);
     Rcpp::traits::input_parameter< bool >::type userw(userwSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type rw(rwSEXP);
-    rcpp_result_gen = Rcpp::wrap(stl_subseries_smoother_cpp(y, np, ns, isdeg, nsjump, userw, rw));
+    Rcpp::traits::input_parameter< int >::type n_ext(n_extSEXP);
+    Rcpp::traits::input_parameter< bool >::type loo(looSEXP);
+    rcpp_result_gen = Rcpp::wrap(stl_subseries_smoother_frac_cpp(y, period, ns, isdeg, nsjump, userw, rw, n_ext, loo));
+    return rcpp_result_gen;
+END_RCPP
+}
+// fractional_moving_average_cpp
+NumericVector fractional_moving_average_cpp(const NumericVector& x, double p, bool reverse);
+RcppExport SEXP _stlpro_fractional_moving_average_cpp(SEXP xSEXP, SEXP pSEXP, SEXP reverseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type p(pSEXP);
+    Rcpp::traits::input_parameter< bool >::type reverse(reverseSEXP);
+    rcpp_result_gen = Rcpp::wrap(fractional_moving_average_cpp(x, p, reverse));
     return rcpp_result_gen;
 END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_stlpro_loess_fit_cpp", (DL_FUNC) &_stlpro_loess_fit_cpp, 7},
+    {"_stlpro_cycle_subseries_cpp", (DL_FUNC) &_stlpro_cycle_subseries_cpp, 5},
     {"_stlpro_local_regression_cpp", (DL_FUNC) &_stlpro_local_regression_cpp, 8},
     {"_stlpro_simple_moving_average_cpp", (DL_FUNC) &_stlpro_simple_moving_average_cpp, 2},
     {"_stlpro_stl_full_smoother_cpp", (DL_FUNC) &_stlpro_stl_full_smoother_cpp, 6},
-    {"_stlpro_stl_subseries_smoother_cpp", (DL_FUNC) &_stlpro_stl_subseries_smoother_cpp, 7},
+    {"_stlpro_stl_subseries_smoother_frac_cpp", (DL_FUNC) &_stlpro_stl_subseries_smoother_frac_cpp, 9},
+    {"_stlpro_fractional_moving_average_cpp", (DL_FUNC) &_stlpro_fractional_moving_average_cpp, 3},
     {NULL, NULL, 0}
 };
 

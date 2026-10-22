@@ -4,12 +4,12 @@
 \alias{stl_subseries_smoother_cv}
 \title{Seasonal subseries smoother for cross-validation}
 \usage{
-stl_subseries_smoother_cv(y, np, ns, isdeg, nsjump, userw, rw)
+stl_subseries_smoother_cv(y, period, ns, isdeg, nsjump, userw, rw)
 }
 \arguments{
 \item{y}{Numeric vector. Input time series.}
 
-\item{np}{Integer. Seasonal period (e.g., 12 for monthly data).}
+\item{period}{Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.}
 
 \item{ns}{Integer. Window length for the local regression within each subseries.}
 
@@ -23,15 +23,23 @@ stl_subseries_smoother_cv(y, np, ns, isdeg, nsjump, userw, rw)
 }
 \value{
 Numeric vector of length \code{length(y)} containing the smoothed
-  seasonal component.
+seasonal component.
 }
 \description{
 Variant of \code{\link{stl_subseries_smoother}} used for cross-validation,
 returning a seasonal component of the same length as the input series.
 }
+\details{
+Each fitted value is obtained by leaving out its own observation
+(leave-one-out). With \code{nsjump > 1}, values between the fitted points
+are interpolated linearly, as in \code{\link{stl_full_smoother}}. If a
+leave-one-out fit fails (no other observation with positive weight in the
+window), the observation itself is returned.
+}
 \seealso{
-\code{\link{stl_subseries_smoother}}, \code{\link{stl_full_smoother_cv}}
+\code{\link{stl_subseries_smoother}}
 }
 \author{
 Daniel Ollech
 }
+\keyword{internal}
