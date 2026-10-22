@@ -23,12 +23,14 @@ Computes a scalar error metric between two numeric vectors, such as MAE, MSE, or
 \details{
 The metrics are defined as:
 \itemize{
-  \item \code{"mae"}: mean absolute error.
-  \item \code{"mse"}: mean squared error.
-  \item \code{"rmse"}: root mean squared error.
+\item \code{"mae"}: mean absolute error.
+\item \code{"mse"}: mean squared error.
+\item \code{"rmse"}: root mean squared error.
 }
-Missing values are removed via \code{na.rm = TRUE}.
+Non-finite values are omitted from the calculation. If no finite paired
+observations remain, \code{NA} is returned.
 }
 \author{
 Daniel Ollech
 }
+\keyword{internal}

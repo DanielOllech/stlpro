@@ -6,7 +6,7 @@
 \usage{
 run_cross_validation(
   work1,
-  np,
+  period,
   s_window_candidates,
   s_degree,
   s_jump,
@@ -18,7 +18,7 @@ run_cross_validation(
 \arguments{
 \item{work1}{Numeric vector. Trend-adjusted series (e.g., \code{y - trend}).}
 
-\item{np}{Integer. Seasonal period (e.g., 12 for monthly data).}
+\item{period}{Numeric. Seasonal period (e.g., 12 for monthly data); may be non-integer.}
 
 \item{s_window_candidates}{Integer vector of candidate seasonal window lengths.}
 
@@ -46,12 +46,13 @@ selects the one that minimizes a chosen error metric.
 For each candidate window length, the function computes a seasonal component
 using \code{\link{stl_subseries_smoother_cv}} and evaluates the discrepancy
 between the seasonal component and \code{work1} using
-\code{\link{calculate_error_metric}}.
+\code{\link{calculate_error_metric}}. It will never approve s_window = 3, because this window size does not smooth the data, the weights in the local regression is (0,1,0), so no smoothing occurs. Technically s_window = 3 drops out, because for the comparison of the cross-validation errors only time points that could be removed and still be smoothed are considered.
 }
 \seealso{
 \code{\link{stl_subseries_smoother_cv}}, \code{\link{calculate_error_metric}},
-  \code{\link{print.cv_results}}
+\code{\link{print.cv_results}}
 }
 \author{
 Daniel Ollech
 }
+\keyword{internal}

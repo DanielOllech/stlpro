@@ -42,3 +42,4 @@ and then fits either a local mean or local linear model. Missing values in
 \author{
 Daniel Ollech
 }
+\keyword{internal}

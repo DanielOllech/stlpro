@@ -24,3 +24,4 @@ than \code{length(x)}, an error is thrown.
 \author{
 Daniel Ollech
 }
+\keyword{internal}
