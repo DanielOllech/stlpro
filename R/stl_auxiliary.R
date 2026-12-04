@@ -162,7 +162,13 @@ single_stl_run <- function(y, trend, userw, rw, period,
 
 stl_robustness_weights <- function(y, fit) { # Correct
   e <- abs(y - fit)
-  M <- stats::median(e)
+
+  e[is.na(e)] <- 0 # Filling up missings with 0, which should not matter 
+                   # for the median, but ensures that no additional weight 
+                   # is attached (it should be zero in the loess 
+                   # regressions anyway)
+  
+  M <- stats::median(e, na.rm = TRUE)
   cmad <- 6 * M
   if (!is.finite(cmad) || cmad <= 0) return(rep(1, length(y)))
   c9 <- 0.999 * cmad
